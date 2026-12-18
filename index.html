@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
@@ -32,8 +33,16 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:20px}
 <p class="hint">ادخل بالبريد الإلكتروني وكلمة المرور التي أنشأها لك مالك الموقع. لا يوجد تسجيل عام مفتوح.</p>
 <label for="email">البريد الإلكتروني</label><input id="email" type="email" autocomplete="username" placeholder="name@example.com">
 <label for="password">كلمة المرور</label><input id="password" type="password" autocomplete="current-password" placeholder="كلمة المرور">
-<div class="actions"><button id="loginBtn">دخول</button></div>
+<div class="actions"><button id="loginBtn">دخول</button><button class="secondary" id="forgotPasswordBtn" type="button">نسيت كلمة المرور؟</button></div>
 <div id="loginStatus" class="status hidden"></div>
+</section>
+<section class="card hidden" id="passwordResetCard">
+<h2>تعيين كلمة مرور جديدة</h2>
+<p class="hint">اكتب كلمة المرور الجديدة مرتين للتأكيد.</p>
+<label for="newPassword">كلمة المرور الجديدة</label><input id="newPassword" type="password" autocomplete="new-password" minlength="8" placeholder="8 أحرف على الأقل">
+<label for="confirmPassword">تأكيد كلمة المرور</label><input id="confirmPassword" type="password" autocomplete="new-password" minlength="8" placeholder="أعد كتابة كلمة المرور">
+<div class="actions"><button id="savePasswordBtn" type="button">حفظ كلمة المرور</button></div>
+<div id="passwordResetStatus" class="status hidden"></div>
 </section>
 <section id="app" class="hidden">
 <div class="card">
@@ -64,34 +73,65 @@ const SUPABASE_ANON_KEY = 'sb_publishable_JvcyzTF6At6T0yY5kgS6Yw_YzzSEcSS';
 const db = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 const $ = id => document.getElementById(id);
 let people = [], currentUser = null, currentRole = null;
-function message(id, text, error=false){const el=$(id);el.textContent=text;el.classList.remove('hidden','error');if(error)el.classList.add('error')}
+
+function message(id, text, error=false){
+ const el=$(id);
+ el.textContent=text;
+ el.classList.remove('hidden','error');
+ if(error)el.classList.add('error');
+}
 function clearMessage(id){$(id).classList.add('hidden')}
-function esc(s=''){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+
+function showPasswordReset(){
+ $('loginCard').classList.add('hidden');
+ $('app').classList.add('hidden');
+ $('passwordResetCard').classList.remove('hidden');
+}
+
+function esc(s=''){
+ return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
 async function loadSession(){
  const {data:{session}}=await db.auth.getSession();
- if(!session){$('loginCard').classList.remove('hidden');$('app').classList.add('hidden');return}
+ if(!session){
+  $('loginCard').classList.remove('hidden');
+  $('app').classList.add('hidden');
+  return;
+ }
  currentUser=session.user;
  const {data:roleRow,error}=await db.from('family_user_roles').select('username,role').eq('user_id',currentUser.id).maybeSingle();
  if(error){message('loginStatus','تعذر التحقق من الصلاحية: '+error.message,true);return}
- if(!roleRow){await db.auth.signOut();message('loginStatus','هذا الحساب غير مضاف إلى قائمة أعضاء العائلة. تواصل مع المالك.',true);return}
+ if(!roleRow){
+  await db.auth.signOut();
+  message('loginStatus','هذا الحساب غير مضاف إلى قائمة أعضاء العائلة. تواصل مع المالك.',true);
+  return;
+ }
  currentRole=roleRow.role;
- $('loginCard').classList.add('hidden');$('app').classList.remove('hidden');
- $('rolePill').textContent= currentRole==='owner'?'المالك الرئيسي':currentRole==='admin'?'مشرف':'محرر';
+ $('loginCard').classList.add('hidden');
+ $('app').classList.remove('hidden');
+ $('rolePill').textContent=currentRole==='owner'?'المالك الرئيسي':currentRole==='admin'?'مشرف':'محرر';
  $('welcome').textContent='مرحباً '+roleRow.username+' — مساحة العائلة الخاصة.';
  $('addCard').classList.toggle('hidden',!['owner','admin','editor'].includes(currentRole));
  await loadPeople();
 }
+
 async function loadPeople(){
  const {data,error}=await db.from('family_members').select('id,full_name,father_id,mother_id,gender,birth_date,notes,created_at').order('full_name');
  if(error){message('appStatus','تعذر تحميل الأفراد: '+error.message,true);return}
- people=data||[]; renderPeople(); fillParents(); clearMessage('appStatus');
+ people=data||[];
+ renderPeople();
+ fillParents();
+ clearMessage('appStatus');
 }
+
 function renderPeople(){
  const q=$('search').value.trim().toLowerCase();
  const filtered=people.filter(p=>p.full_name.toLowerCase().includes(q));
  $('count').textContent=people.length+' فرد';
  $('members').innerHTML=filtered.length?filtered.map(p=>`<div class="member"><strong>${esc(p.full_name)}</strong><small>${p.gender==='male'?'ذكر':p.gender==='female'?'أنثى':'الجنس غير محدد'}${p.birth_date?' • '+esc(p.birth_date):''}</small></div>`).join(''):'<p class="hint">لا توجد أسماء مطابقة أو لم تتم إضافة أفراد بعد.</p>';
 }
+
 function fillParents(){
  for(const id of ['father','mother']){
   const select=$(id),old=select.value;
@@ -99,27 +139,81 @@ function fillParents(){
   select.value=old;
  }
 }
+
+$('forgotPasswordBtn').addEventListener('click',async()=>{
+ clearMessage('loginStatus');
+ const email=$('email').value.trim();
+ if(!email){
+  message('loginStatus','اكتب بريدك الإلكتروني أولاً ثم اضغط «نسيت كلمة المرور؟».',true);
+  return;
+ }
+ $('forgotPasswordBtn').disabled=true;
+ const {error}=await db.auth.resetPasswordForEmail(email,{redirectTo:window.location.origin+window.location.pathname});
+ $('forgotPasswordBtn').disabled=false;
+ if(error){message('loginStatus','تعذر إرسال رابط الاستعادة: '+error.message,true);return}
+ message('loginStatus','تم إرسال رابط استعادة كلمة المرور إلى بريدك. افتح الرابط من نفس الجهاز لإكمال التغيير.');
+});
+
+$('savePasswordBtn').addEventListener('click',async()=>{
+ clearMessage('passwordResetStatus');
+ const password=$('newPassword').value,confirm=$('confirmPassword').value;
+ if(password.length<8){message('passwordResetStatus','كلمة المرور يجب أن تكون 8 أحرف على الأقل.',true);return}
+ if(password!==confirm){message('passwordResetStatus','كلمتا المرور غير متطابقتين.',true);return}
+ $('savePasswordBtn').disabled=true;
+ const {error}=await db.auth.updateUser({password});
+ $('savePasswordBtn').disabled=false;
+ if(error){message('passwordResetStatus','تعذر تحديث كلمة المرور: '+error.message,true);return}
+ $('newPassword').value='';
+ $('confirmPassword').value='';
+ message('passwordResetStatus','تم تغيير كلمة المرور بنجاح. جارٍ فتح لوحة العائلة.');
+ $('passwordResetCard').classList.add('hidden');
+ await loadSession();
+});
+
 $('loginBtn').addEventListener('click',async()=>{
- clearMessage('loginStatus');$('loginBtn').disabled=true;
+ clearMessage('loginStatus');
+ $('loginBtn').disabled=true;
  const {error}=await db.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});
  $('loginBtn').disabled=false;
  if(error){message('loginStatus','تعذر تسجيل الدخول: '+error.message,true);return}
  await loadSession();
 });
-$('logoutBtn').addEventListener('click',async()=>{await db.auth.signOut();currentUser=null;currentRole=null;await loadSession()});
+
+$('logoutBtn').addEventListener('click',async()=>{
+ await db.auth.signOut();
+ currentUser=null;
+ currentRole=null;
+ await loadSession();
+});
 $('refreshBtn').addEventListener('click',loadPeople);
 $('search').addEventListener('input',renderPeople);
+
 $('addBtn').addEventListener('click',async()=>{
- const name=$('fullName').value.trim();if(!name){message('appStatus','اكتب الاسم الكامل أولاً.',true);return}
+ const name=$('fullName').value.trim();
+ if(!name){message('appStatus','اكتب الاسم الكامل أولاً.',true);return}
  $('addBtn').disabled=true;
  const row={full_name:name,gender:$('gender').value||null,father_id:$('father').value||null,mother_id:$('mother').value||null,birth_date:$('birth').value||null,notes:$('notes').value.trim()||null,created_by:currentUser.id};
  const {error}=await db.from('family_members').insert(row);
  $('addBtn').disabled=false;
  if(error){message('appStatus','لم يتم الحفظ: '+error.message,true);return}
- $('fullName').value='';$('gender').value='';$('father').value='';$('mother').value='';$('birth').value='';$('notes').value='';
- message('appStatus','تم حفظ الفرد بنجاح.');await loadPeople();
+ $('fullName').value='';
+ $('gender').value='';
+ $('father').value='';
+ $('mother').value='';
+ $('birth').value='';
+ $('notes').value='';
+ message('appStatus','تم حفظ الفرد بنجاح.');
+ await loadPeople();
 });
-db.auth.onAuthStateChange(()=>{setTimeout(loadSession,0)});
+
+db.auth.onAuthStateChange((event)=>{
+ if(event==='PASSWORD_RECOVERY'){
+  showPasswordReset();
+  return;
+ }
+ setTimeout(loadSession,0);
+});
 loadSession();
 </script>
-</body></html>
+</body>
+</html>
